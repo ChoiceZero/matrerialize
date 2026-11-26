@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="materialize_icon_bg">#FF2E3038</color>
+    <color name="materialize_icon_fg">#FFD6E3FF</color>
+</resources>

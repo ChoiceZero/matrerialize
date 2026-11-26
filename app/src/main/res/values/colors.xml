@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon colors before Android 12: a fixed blue tonal pair. -->
+<resources>
+    <color name="materialize_icon_bg">#FFD6E3FF</color>
+    <color name="materialize_icon_fg">#FF2E3038</color>
+</resources>

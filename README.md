@@ -1,5 +1,103 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Matrerialize
+# Materialize
 
-Created in [T3 Code](https://t3.codes).
+A Material You icon pack for POCO Launcher (and other launchers that read ADW/Nova-style icon
+packs). It comes with an app for choosing the icons' shape, colors, style and size.
+
+<img src="docs/screenshot.png" width="270" alt="The Materialize app: a home-screen preview of the themed icons">
+
+The proof of concept themes 26 apps: 14 Google apps (Chrome, Gmail, Maps, YouTube, Drive, Photos,
+Play Store, Google, Keep, Meet, Translate, Calendar, YT Music, Messages), 11 system apps covering
+both the HyperOS/MIUI and Google versions (Phone, Contacts, Camera, Settings, Clock, Calculator,
+Gallery, Files, Weather, Notes, Security), and Materialize itself.
+
+## Two packs in one install
+
+| Pack | What it is | Colors | Shape |
+| --- | --- | --- | --- |
+| **Materialize** | The app itself, ready to pick as soon as it's installed | Follow the wallpaper live (`@android:color/system_accent1_*`), with dark-mode variants | Squircle |
+| **Materialize Custom** | A separate APK the app builds and installs on the phone | Wallpaper (captured at build time), 10 presets, or any hue and colorfulness | 12 shapes or none |
+
+Launchers read an icon pack's drawables straight from its APK, so changing colors in an app has no
+effect until a new APK exists. The app therefore **builds a real icon pack on the device**:
+
+1. `pack-template` is a bare icon pack with placeholder PNGs. The build embeds it in the app's assets.
+2. `PackBuilder` paints every icon at 256 px with the chosen settings, twice (light and night).
+3. `PackAssembler` swaps the PNGs into the template, bumps the `versionCode` inside the binary
+   manifest, and adds `assets/materialize.json` with the settings used.
+4. The APK is signed (v2) with [apksig](https://android.googlesource.com/platform/tools/apksig)
+   using a key generated in the Android Keystore, and then installed with `PackageInstaller`.
+
+The first install asks for "Install unknown apps" permission and a confirmation. After that,
+rebuilds update in place without a prompt on Android 12+. The status card loads the installed
+pack's icons through `Resources.getIdentifier`, the same way a launcher does, so you can see
+what the launcher will get.
+
+## Using it on the phone
+
+1. Install the app and open it. Pick a shape, colors, style and sizes; the preview updates live.
+2. Tap **Install pack** and accept the system prompts.
+3. In POCO Launcher: long-press the home screen → settings → **Icon pack** → **Materialize Custom**.
+   Choose **Materialize** instead if you want icons that change with your wallpaper.
+4. After you change settings, tap **Update pack**. If the launcher keeps the old icons, select the
+   pack again.
+
+## Building
+
+Requirements: JDK 17+ and the Android SDK (compileSdk 37.2). `local.properties` must point at the SDK.
+
+```sh
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest    # repaints and re-signs the real template APK, checks signature + alignment
+./gradlew :app:assembleRelease      # minified; set ANDROID_KEYSTORE_* env vars to sign with your key
+```
+
+`android.enableResourceOptimizations=false` in `gradle.properties` is required. It keeps the
+template's resource paths readable (`res/drawable-nodpi-v4/gmail.png`), which is how the app
+finds the PNGs to replace. The build fails if the paths get shortened.
+
+## Adding apps, glyphs or shapes
+
+Everything icon-related is generated from `icons/catalog.json` and `icons/glyphs/*.svg` by
+`tools/generate.py` (needs Python 3.10+, Pillow and `rsvg-convert`). The generated files are
+committed, so a normal build doesn't need Python.
+
+1. Add an SVG (single-color paths) to `icons/glyphs/`.
+2. Add an entry to `icons/catalog.json`: `id` (the drawable name), `label`, `category`, `glyph`, and
+   the launcher `components` (`package/fully.qualified.Activity`). Run
+   `adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER <package>` to
+   find the component.
+3. Run `python3 tools/generate.py`. Then check `docs/icons.png` and `docs/shapes.png`.
+
+The generator centers each glyph's ink and evens out its optical weight. It also writes the glyph
+and shape vectors, the built-in pack's icons, `appfilter.xml`/`drawable.xml` for both packs, the
+template's placeholder PNGs, and `Catalog.kt`. Shapes are computed in `build_shapes()` (polar
+curves, unions of circles, rounded polygons).
+
+## Project layout
+
+```
+app/                    the settings app + built-in "Materialize" pack
+  catalog/              generated catalog of apps and shapes
+  color/                tonal palettes (wallpaper or HCT seed) → icon color pairs per style
+  render/               shared icon geometry + PNG renderer
+  pack/                 template assembly, binary manifest patch, signing, install, readback
+  ui/                   Compose screens; the app re-themes with the palette being edited
+pack-template/          the icon pack APK that gets repainted on the device
+icons/                  catalog.json + source glyphs (see icons/glyphs/SOURCES.md)
+tools/generate.py       resource generator
+```
+
+## Known limits
+
+- Not yet tested on a real POCO phone. Pack building, signing, install, silent updates and
+  launcher discovery (`org.adw.launcher.THEMES`, `com.novalauncher.THEME`) were verified on an
+  Android 16 emulator.
+- The built-in pack uses vector drawables so it can follow the wallpaper. If a launcher
+  mishandles vectors, use the custom pack, which ships PNGs.
+- The signing key lives in this app's Keystore. Uninstalling the app or clearing its data loses
+  the key. The app then offers to uninstall the old custom pack before building a new one.
+- Apps outside the catalog keep their own icons; the pack has no `iconback`/`iconmask` fallback yet.
+
+Glyphs: Simple Icons (CC0) and Material Symbols (Apache 2.0); see `icons/glyphs/SOURCES.md`.
