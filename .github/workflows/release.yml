@@ -1,0 +1,16 @@
+# Run by hand (Actions tab -> Release -> Run workflow) to publish a stable release (0.0.1, 0.0.2, ...).
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the tag and the release
+  pull-requests: read # map commits to PRs for the notes
+
+jobs:
+  publish:
+    uses: ./.github/workflows/publish.yml
+    with:
+      channel: release
+    secrets: inherit

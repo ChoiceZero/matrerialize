@@ -1,0 +1,16 @@
+# Run by hand (Actions tab -> Pre-release -> Run workflow) to publish a pre-release (0.0.2-beta 1, 0.0.2-beta 2, ...).
+name: Pre-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the tag and the release
+  pull-requests: read # map commits to PRs for the notes
+
+jobs:
+  publish:
+    uses: ./.github/workflows/publish.yml
+    with:
+      channel: prerelease
+    secrets: inherit

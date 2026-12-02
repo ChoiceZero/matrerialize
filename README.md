@@ -57,6 +57,20 @@ Requirements: JDK 17+ and the Android SDK (compileSdk 37.2). `local.properties` 
 template's resource paths readable (`res/drawable-nodpi-v4/gmail.png`), which is how the app
 finds the PNGs to replace. The build fails if the paths get shortened.
 
+## Releases
+
+Both workflows run by hand from the Actions tab. Each builds the release APK and publishes it as a
+GitHub release with the APK attached.
+
+| Workflow | Version | Tag | Notes list the PRs merged since |
+| --- | --- | --- | --- |
+| **Release** | `0.0.1`, `0.0.2`, … (patch +1 from the latest release) | `v0.0.2` | the last release |
+| **Pre-release** | `0.0.2-beta 1`, `0.0.2-beta 2`, … (the next release + a beta counter) | `v0.0.2-beta.1` | the last pre-release |
+
+To sign with a stable key, add the repository secrets `ANDROID_KEYSTORE_BASE64` (the keystore,
+base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
+Without them the APK is signed with a throwaway debug key, and a later build can't update it.
+
 ## Adding apps, glyphs or shapes
 
 Everything icon-related is generated from `icons/catalog.json` and `icons/glyphs/*.svg` by
