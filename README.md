@@ -60,7 +60,7 @@ finds the PNGs to replace. The build fails if the paths get shortened.
 ## Releases
 
 Both workflows run by hand from the Actions tab. Each builds the release APK and publishes it as a
-GitHub release with the APK attached.
+GitHub release (Releases page) with the APK attached. The APK is also on the run's page under Artifacts.
 
 | Workflow | Version | Tag | Notes list the PRs merged since |
 | --- | --- | --- | --- |
