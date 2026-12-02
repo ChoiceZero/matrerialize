@@ -16,12 +16,16 @@ repo=${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY to owner/name}
 range=$head
 [[ -n $previous_tag ]] && range="$previous_tag..$head"
 
-# Each commit maps to the pull request that merged it, whatever the merge method.
+# A merged PR's merge commit (squash, merge or last rebased commit) is the commit that put it on
+# the branch, so keep the PRs whose merge commit is in the range. (The commits/{sha}/pulls API
+# can miss fresh squash commits for a long time.)
+commits=$(git rev-list "$range")
 prs=$(
-  for sha in $(git rev-list "$range"); do
-    gh api "repos/$repo/commits/$sha/pulls" \
-      --jq '.[] | select(.merged_at != null) | "\(.number)\t\(.title)"'
-  done | sort -t $'\t' -k1,1n -u
+  gh api --paginate "repos/$repo/pulls?state=closed&per_page=100" \
+    --jq '.[] | select(.merged_at != null) | "\(.merge_commit_sha)\t\(.number)\t\(.title)"' |
+    awk -F '\t' 'NR == FNR { in_range[$1] = 1; next } in_range[$1] { print $2 "\t" $3 }' \
+      <(echo "$commits") - |
+    sort -t $'\t' -k1,1n
 )
 
 echo "## What's changed"
