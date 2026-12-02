@@ -17,8 +17,9 @@ android {
         applicationId = "dev.materialize"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflows pass these (see .github/scripts/next-version.sh).
+        versionCode = providers.gradleProperty("materialize.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("materialize.versionName").orNull ?: "0.0.0-dev"
     }
 
     val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
