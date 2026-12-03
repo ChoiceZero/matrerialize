@@ -62,6 +62,26 @@ class PackBuilder(private val context: Context) {
             signed
         }
 
+    /**
+     * Builds the icons-only HyperOS theme for POCO Launcher and the HyperOS launcher. Themes have
+     * no night variant, so it takes the colors for [dark] (the mode the phone is in now).
+     */
+    suspend fun buildTheme(config: IconConfig, dark: Boolean, onProgress: (BuildProgress) -> Unit): File =
+        withContext(Dispatchers.Default) {
+            val scheme = ColorResolver.scheme(ColorResolver.palettes(context, config), config.style)
+            val colors = scheme.pick(dark && config.followDarkMode)
+            val icons = Catalog.apps.flatMapIndexed { index, app ->
+                val shape = Shapes.forApp(config.shapeId, config.mixSeed, app.id)
+                val png = renderer.renderPng(app, shape, colors, config.shapeScale, config.glyphScale)
+                onProgress(BuildProgress.Painting(index + 1, Catalog.apps.size))
+                app.components.map { it to png }
+            }
+            val dir = File(context.cacheDir, "theme").apply { mkdirs() }
+            File(dir, MtzTheme.FILE_NAME).also { file ->
+                file.outputStream().use { MtzTheme.write(it, "Materialize", icons) }
+            }
+        }
+
     private fun installedVersionCode(): Long? = try {
         PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(Catalog.CUSTOM_PACKAGE, 0))
     } catch (_: PackageManager.NameNotFoundException) {
