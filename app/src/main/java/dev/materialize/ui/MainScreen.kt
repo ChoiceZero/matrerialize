@@ -1,5 +1,14 @@
 package dev.materialize.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.materialize.catalog.Catalog
@@ -63,7 +73,12 @@ import dev.materialize.color.IconScheme
 import dev.materialize.color.Palettes
 import dev.materialize.launcher.HomeLauncher
 import dev.materialize.launcher.LauncherKind
+import dev.materialize.pack.ApplyMethod
 import dev.materialize.pack.InstalledPack
+import dev.materialize.pack.ThemesApp
+import dev.materialize.system.KeepAlive
+import dev.materialize.system.ShizukuBridge
+import dev.materialize.system.ShizukuState
 import dev.materialize.pack.PackBuilder
 import dev.materialize.pack.PackInstaller
 import java.text.DateFormat
@@ -76,7 +91,57 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
     val installed by viewModel.installed.collectAsStateWithLifecycle()
     val launcher by viewModel.launcher.collectAsStateWithLifecycle()
     val themeProgress by viewModel.themeProgress.collectAsStateWithLifecycle()
+    val themes by viewModel.themes.collectAsStateWithLifecycle()
+    val keeperOn by viewModel.keeperRunning.collectAsStateWithLifecycle()
+    val lastBlocked by viewModel.keeperLastBlocked.collectAsStateWithLifecycle()
+    val batteryOk by viewModel.batteryOk.collectAsStateWithLifecycle()
+    val shizuku by viewModel.shizuku.collectAsStateWithLifecycle()
+    val shellBusy by viewModel.shellBusy.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // The keeper's notification is how the user knows Materialize is active, so ask for the
+    // notification permission (Android 13+) before the first thing that starts it.
+    var afterNotificationPrompt by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notificationPrompt = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        afterNotificationPrompt?.invoke()
+        afterNotificationPrompt = null
+    }
+    val withNotifications: (() -> Unit) -> Unit = { then ->
+        val missing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (missing) {
+            afterNotificationPrompt = then
+            notificationPrompt.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            then()
+        }
+    }
+    val sendToThemes: (ApplyMethod) -> Unit = { method ->
+        withNotifications { viewModel.sendToThemes(systemDark, method) }
+    }
+    val hyperOsActions = remember(viewModel, context) {
+        HyperOsActions(
+            onKeeper = { on -> if (on) withNotifications { viewModel.setKeeper(true) } else viewModel.setKeeper(false) },
+            onBattery = { context.tryStart(KeepAlive.batteryIntent(context)) },
+            onAutostart = { context.tryStart(KeepAlive.autostartIntent(context)) },
+            onShizuku = {
+                if (ShizukuBridge.state.value == ShizukuState.NeedsPermission) {
+                    viewModel.requestShizuku()
+                } else {
+                    ShizukuBridge.openShizuku(context)
+                }
+            },
+            onShizukuKeepAlive = viewModel::keepAliveWithShizuku,
+            onUninstallThemesUpdates = {
+                if (ShizukuBridge.state.value == ShizukuState.Ready) {
+                    viewModel.uninstallThemesUpdates()
+                } else {
+                    context.tryStart(ThemesApp.detailsIntent())
+                }
+            },
+        )
+    }
     val snackbar = remember { SnackbarHostState() }
     var previewDark by remember(systemDark) { mutableStateOf(systemDark) }
 
@@ -144,7 +209,13 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             item {
                 SectionTitle("Your pack")
                 PackStatus(installed, upToDate)
-                ApplySteps(launcher, themeProgress) { viewModel.sendToThemes(systemDark) }
+                ApplySteps(launcher, themeProgress, sendToThemes)
+                if (launcher.kind == LauncherKind.Xiaomi) {
+                    HyperOsSection(
+                        HyperOsStatus(themes, keeperOn, lastBlocked, batteryOk, shizuku, shellBusy),
+                        hyperOsActions,
+                    )
+                }
             }
         }
         // Keeps scrolled content from running under the status bar icons.
@@ -193,6 +264,15 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             dismissButton = { TextButton(onClick = viewModel::dismiss) { Text("Cancel") } },
         )
         else -> Unit
+    }
+}
+
+/** Opens a system screen; some ROMs leave out the ones HyperOS and AOSP usually have. */
+private fun Context.tryStart(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, "This phone doesn't have that settings page.", Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -300,18 +380,19 @@ private fun PackStatus(installed: InstalledPack?, upToDate: Boolean) {
 
 /** Setup steps for the launcher the home button opens: each kind takes icons differently. */
 @Composable
-private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToThemes: () -> Unit) {
+private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToThemes: (ApplyMethod) -> Unit) {
     val name = launcher.label ?: "your launcher"
     val pick = "Pick Materialize Custom for these settings, or Materialize for icons that follow " +
         "your wallpaper on their own."
     val (title, steps) = when (launcher.kind) {
         LauncherKind.Xiaomi -> "Apply it in $name" to listOf(
-            "$name doesn't read icon pack apps, only themes. Tap Send to Themes to turn these " +
-                "settings into a theme with just icons.",
-            "In Themes, tap Apply. If Themes opens on its home page instead, import Materialize.mtz " +
-                "from Downloads.",
-            "After you change settings, send it again. Apps Materialize doesn't cover keep the " +
-                "current theme's icons.",
+            "$name doesn't read icon pack apps, only themes, and outside China the Themes app " +
+                "can't import files. Tap Send to Themes: Materialize hands it an icons-only " +
+                "theme the way MTZ Tester does.",
+            "If Themes asks, tap Apply. Apps Materialize doesn't cover keep the current theme's icons.",
+            "Leave Keep theme on (below). HyperOS treats the theme as a trial and would switch " +
+                "back to the default after a while.",
+            "After you change settings, send it again.",
         )
         LauncherKind.Samsung -> "Apply it in $name" to listOf(
             "One UI takes icon packs through Theme Park. Install Good Lock from the Galaxy Store, " +
@@ -365,7 +446,7 @@ private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToTh
         }
         if (launcher.kind == LauncherKind.Xiaomi) {
             FilledTonalButton(
-                onClick = onSendToThemes,
+                onClick = { onSendToThemes(ApplyMethod.Apply) },
                 enabled = themeProgress == null,
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                 modifier = Modifier.padding(top = 16.dp).height(48.dp),
@@ -377,6 +458,14 @@ private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToTh
                 }
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                 Text("Send to Themes")
+            }
+            // MTZ Tester's other way in, for Themes versions that ignore the default one.
+            TextButton(
+                onClick = { onSendToThemes(ApplyMethod.Legacy) },
+                enabled = themeProgress == null,
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Text("Didn't apply? Try the other way")
             }
         }
     }
