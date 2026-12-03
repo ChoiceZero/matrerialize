@@ -87,8 +87,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun ShapePicker(look: IconLook, dark: Boolean, selectedId: String, onSelect: (String) -> Unit) {
+    // Mix shows the shape the sample icon draws from the current seed; tapping it again reshuffles.
+    val mixShape = Shapes.forApp(Shapes.MIX, look.mixSeed ?: 0, "materialize")
     val options: List<Pair<String, IconShape?>> =
-        Catalog.shapes.map { it.id to it } + (Shapes.NONE to null)
+        listOf(Shapes.MIX to mixShape) + Catalog.shapes.map { it.id to it } + (Shapes.NONE to null)
     LazyRow(
         contentPadding = PaddingValues(horizontal = SideGutter - 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -103,9 +105,12 @@ fun ShapePicker(look: IconLook, dark: Boolean, selectedId: String, onSelect: (St
                     .selectable(selected, role = Role.RadioButton) { onSelect(id) }
                     .padding(vertical = 10.dp),
             ) {
-                MaterialIcon(sampleGlyph, look.copy(shape = shape), dark, Modifier.size(52.dp))
+                MaterialIcon(sampleGlyph, look.copy(shape = shape, mixSeed = null), dark, Modifier.size(52.dp))
                 Text(
-                    shape?.label ?: "None",
+                    when (id) {
+                        Shapes.MIX -> "Mix"
+                        else -> shape?.label ?: "None"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,

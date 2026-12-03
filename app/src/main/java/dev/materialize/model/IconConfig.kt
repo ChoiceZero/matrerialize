@@ -33,6 +33,8 @@ val Presets = listOf(
 
 data class IconConfig(
     val shapeId: String = Catalog.DYNAMIC_SHAPE,
+    /** Seeds the per-app pick when [shapeId] is the shape mix. */
+    val mixSeed: Int = 0,
     val source: ColorSource =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorSource.Wallpaper else ColorSource.Preset,
     val presetSeed: Int = Presets.first().seed,
@@ -45,6 +47,7 @@ data class IconConfig(
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("shape", shapeId)
+        .put("mixSeed", mixSeed)
         .put("source", source.name)
         .put("presetSeed", presetSeed)
         .put("customHue", customHue.toDouble())
@@ -59,6 +62,7 @@ data class IconConfig(
             val d = IconConfig()
             return IconConfig(
                 shapeId = json.optString("shape", d.shapeId),
+                mixSeed = json.optInt("mixSeed", d.mixSeed),
                 source = enumOr(json.optString("source"), d.source),
                 presetSeed = json.optInt("presetSeed", d.presetSeed),
                 customHue = json.optDouble("customHue", d.customHue.toDouble()).toFloat(),

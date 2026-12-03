@@ -79,7 +79,7 @@ fun PreviewStage(
         Spacer(Modifier.height(6.dp))
         grid.chunked(COLUMNS).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                row.forEach { app -> HomeIcon(app, look, dark, Modifier.weight(1f)) }
+                row.forEach { app -> HomeIcon(app, look.forApp(app.id), dark, Modifier.weight(1f)) }
                 repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -93,7 +93,7 @@ fun PreviewStage(
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             dock.forEach { app ->
-                MaterialIcon(app.glyph, look, dark, Modifier.size(52.dp).semantics { contentDescription = app.label })
+                MaterialIcon(app.glyph, look.forApp(app.id), dark, Modifier.size(52.dp).semantics { contentDescription = app.label })
             }
         }
     }

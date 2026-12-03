@@ -25,5 +25,13 @@ data class IconShape(
 object Shapes {
     const val NONE = "none"
 
+    /** Every icon gets one of the shapes, picked at random per app from [mixSeed]. */
+    const val MIX = "mix"
+
     fun find(id: String): IconShape? = Catalog.shapes.firstOrNull { it.id == id }
+
+    /** The shape [appId] wears: stable for a given seed, so the preview matches the built pack. */
+    fun forApp(shapeId: String, mixSeed: Int, appId: String): IconShape? =
+        if (shapeId == MIX) Catalog.shapes[java.util.Random(mixSeed.toLong() * 31 + appId.hashCode()).nextInt(Catalog.shapes.size)]
+        else find(shapeId)
 }
