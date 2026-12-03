@@ -73,7 +73,10 @@ import kotlin.random.Random
 import dev.materialize.color.ColorResolver
 import dev.materialize.color.IconScheme
 import dev.materialize.color.Palettes
+import dev.materialize.launcher.ApplyOutcome
 import dev.materialize.launcher.HomeLauncher
+import dev.materialize.launcher.LauncherApply
+import dev.materialize.launcher.LauncherOnPhone
 import dev.materialize.launcher.LauncherKind
 import dev.materialize.pack.ApplyMethod
 import dev.materialize.pack.InstalledPack
@@ -92,6 +95,7 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
     val pack by viewModel.pack.collectAsStateWithLifecycle()
     val installed by viewModel.installed.collectAsStateWithLifecycle()
     val launcher by viewModel.launcher.collectAsStateWithLifecycle()
+    val launchers by viewModel.launchers.collectAsStateWithLifecycle()
     val themeProgress by viewModel.themeProgress.collectAsStateWithLifecycle()
     val themes by viewModel.themes.collectAsStateWithLifecycle()
     val keeperOn by viewModel.keeperRunning.collectAsStateWithLifecycle()
@@ -222,6 +226,16 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
                     )
                 }
             }
+            item {
+                // The custom pack once it's installed, otherwise the one that follows the wallpaper.
+                val (pack, packName) = if (installed != null) {
+                    Catalog.CUSTOM_PACKAGE to "Materialize Custom"
+                } else {
+                    Catalog.DYNAMIC_PACKAGE to "Materialize"
+                }
+                SectionTitle("Apply to a launcher")
+                LauncherGrid(launchers, packName) { on -> context.applyTo(on, pack, packName) }
+            }
         }
         // Keeps scrolled content from running under the status bar icons.
         Box(
@@ -279,6 +293,18 @@ private fun Context.tryStart(intent: Intent) {
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, "This phone doesn't have that settings page.", Toast.LENGTH_SHORT).show()
     }
+}
+
+private fun Context.applyTo(on: LauncherOnPhone, pack: String, packName: String) {
+    val name = on.launcher.name
+    val (message, length) = when (LauncherApply.apply(this, on, pack)) {
+        ApplyOutcome.Sent -> "Sent $packName to $name." to Toast.LENGTH_SHORT
+        ApplyOutcome.OpenedSettings ->
+            "In $name's settings, open Icon pack and pick $packName." to
+                Toast.LENGTH_LONG
+        ApplyOutcome.Failed -> "Couldn't open $name." to Toast.LENGTH_SHORT
+    }
+    Toast.makeText(this, message, length).show()
 }
 
 private fun schemeList(scheme: IconScheme): List<Int> {

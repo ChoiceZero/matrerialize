@@ -23,6 +23,26 @@
         <package android:name="com.miui.securitycenter" />
         <!-- Optional: runs the shell commands that fix the Themes app and keep the service alive. -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- The launchers under "Apply to a launcher", to show which are installed. -->
+        <package android:name="com.teslacoilsw.launcher" />
+        <package android:name="app.lawnchair" />
+        <package android:name="app.lawnchair.play" />
+        <package android:name="ginlemon.flowerfree" />
+        <package android:name="ginlemon.flowerpro" />
+        <package android:name="ginlemon.flowerpro.special" />
+        <package android:name="bitpit.launcher" />
+        <package android:name="de.mm20.launcher2.release" />
+        <package android:name="com.microsoft.launcher" />
+        <package android:name="com.actionlauncher.playstore" />
+        <package android:name="com.chrislacy.actionlauncher.pro" />
+        <package android:name="com.ss.squarehome2" />
+        <package android:name="projekt.launcher" />
+        <package android:name="com.anddoes.launcher" />
+        <package android:name="com.anddoes.launcher.pro" />
+        <package android:name="org.adw.launcher" />
+        <package android:name="org.adwfreak.launcher" />
+        <package android:name="ch.deletescape.lawnchair.plah" />
+        <package android:name="ch.deletescape.lawnchair.ci" />
         <!-- Finds the current launcher, to show the right setup steps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

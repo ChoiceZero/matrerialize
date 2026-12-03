@@ -68,6 +68,11 @@ data class HomeLauncher(val packageName: String?, val label: String?, val kind: 
             "com.lge.launcher3",
             "com.gau.go.launcherex",
             "org.adw.launcher",
+            "com.chrislacy.actionlauncher.pro",
+            "com.ss.squarehome2",
+            "com.anddoes.launcher.pro",
+            "org.adwfreak.launcher",
+            "ch.deletescape.lawnchair.ci",
         )
     }
 }

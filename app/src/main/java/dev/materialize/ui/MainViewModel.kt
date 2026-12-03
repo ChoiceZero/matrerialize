@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.materialize.keep.ThemeKeeper
 import dev.materialize.launcher.HomeLauncher
+import dev.materialize.launcher.LauncherApply
+import dev.materialize.launcher.LauncherOnPhone
 import dev.materialize.launcher.LauncherKind
 import dev.materialize.model.ConfigStore
 import dev.materialize.model.IconConfig
@@ -60,6 +62,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _launcher = MutableStateFlow(HomeLauncher.current(application))
     val launcher: StateFlow<HomeLauncher> = _launcher
+
+    private val _launchers = MutableStateFlow(LauncherApply.onPhone(application))
+    /** The third-party launchers the pack can be applied to, installed ones first. */
+    val launchers: StateFlow<List<LauncherOnPhone>> = _launchers
 
     /** Progress (0..1) while the HyperOS theme is being painted, null otherwise. */
     private val _themeProgress = MutableStateFlow<Float?>(null)
@@ -235,6 +241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // The user may have switched launchers while away.
         val app = getApplication<Application>()
         _launcher.value = HomeLauncher.current(app)
+        _launchers.value = LauncherApply.onPhone(app)
         // Themes may have been updated (or rolled back), or battery settings changed, meanwhile.
         _themes.value = ThemesApp.state(app)
         _batteryOk.value = KeepAlive.ignoresBatteryOptimizations(app)
