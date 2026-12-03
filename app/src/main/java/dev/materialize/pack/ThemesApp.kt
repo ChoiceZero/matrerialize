@@ -4,44 +4,104 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import java.io.File
 
 /** What happened when a theme was handed to the HyperOS/MIUI Themes app. */
 sealed interface ThemeHandoff {
-    /** The Themes app opened on the theme, ready to apply. */
+    /** The Themes app opened on the theme. It may still want a tap on Apply. */
     data class Opened(val savedTo: String) : ThemeHandoff
-    /** The direct entry point is missing; the Themes app opened and the file waits in Downloads. */
-    data class ImportByHand(val savedTo: String) : ThemeHandoff
+    /** The Themes app refused the theme (a store update usually closes its entry point). */
+    data class Blocked(val savedTo: String, val themesUpdated: Boolean) : ThemeHandoff
+    /** There is no Themes app on this phone. */
+    data class NoThemesApp(val savedTo: String) : ThemeHandoff
 }
 
 /**
- * Hands a `.mtz` to the HyperOS/MIUI Themes app. Its `ApplyThemeForScreenshot` activity is the
- * entry point theme tools use to apply a local file; it takes an absolute path that the Themes
- * app can read, so the file goes to the public Downloads folder first.
+ * The two ways theme tools call the Themes app's entry point. MTZ Tester sends [Apply] by
+ * default; [Legacy] is its other variant (a VIEW intent), which some Themes versions need.
+ */
+enum class ApplyMethod { Apply, Legacy }
+
+/** Whether the Themes app can take a theme from Materialize right now. */
+sealed interface ThemesState {
+    data object Missing : ThemesState
+    /** [updated]: a store update replaced the version the phone shipped with. */
+    data class Open(val updated: Boolean) : ThemesState
+    data class Closed(val updated: Boolean) : ThemesState
+}
+
+/**
+ * Hands a `.mtz` to the HyperOS/MIUI Themes app through `ApplyThemeForScreenshot`, the entry
+ * point theme tools such as MTZ Tester use to apply a local file. It takes an absolute path the
+ * Themes app can read, so the file goes to the public Downloads folder first.
+ *
+ * Outside China this is the only way in: global Themes apps have no import button. Themes treats
+ * such a theme as a trial and later reverts it; [dev.materialize.keep.ThemeKeeper] stops that.
  */
 object ThemesApp {
     const val PACKAGE = "com.android.thememanager"
-    private const val APPLY_ACTIVITY = "com.android.thememanager.ApplyThemeForScreenshot"
+    const val APPLY_ACTIVITY = "com.android.thememanager.ApplyThemeForScreenshot"
 
-    fun handOff(context: Context, mtz: File): ThemeHandoff {
-        val saved = saveToDownloads(context, mtz)
-        val apply = Intent()
-            .setComponent(ComponentName(PACKAGE, APPLY_ACTIVITY))
-            .putExtra("theme_file_path", saved.absolutePath)
-            .putExtra("api_called_from", PACKAGE)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (context.packageManager.resolveActivity(apply, 0) != null) {
-            val opened = runCatching { context.startActivity(apply) }.isSuccess
-            if (opened) return ThemeHandoff.Opened(displayPath(saved))
+    /** The extras MTZ Tester sends, for each [method] (read from its version 26.2.1). */
+    fun applyExtras(themePath: String, method: ApplyMethod): Map<String, Any> = buildMap {
+        put("api_called_from", PACKAGE)
+        put("theme_file_path", themePath)
+        when (method) {
+            ApplyMethod.Apply -> put("ver2_step", "ver2_step_apply")
+            ApplyMethod.Legacy -> put("RestorFromConfigurationChange", false)
         }
-        context.packageManager.getLaunchIntentForPackage(PACKAGE)?.let {
-            runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-        return ThemeHandoff.ImportByHand(displayPath(saved))
     }
+
+    fun applyIntent(themePath: String, method: ApplyMethod): Intent {
+        val intent = Intent()
+            .setComponent(ComponentName(PACKAGE, APPLY_ACTIVITY))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (method == ApplyMethod.Legacy) intent.action = Intent.ACTION_VIEW
+        for ((key, value) in applyExtras(themePath, method)) {
+            when (value) {
+                is String -> intent.putExtra(key, value)
+                is Boolean -> intent.putExtra(key, value)
+            }
+        }
+        return intent
+    }
+
+    fun state(context: Context): ThemesState {
+        val pm = context.packageManager
+        val app = try {
+            pm.getApplicationInfo(PACKAGE, 0)
+        } catch (_: PackageManager.NameNotFoundException) {
+            return ThemesState.Missing
+        }
+        val updated = app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
+        val entry = pm.resolveActivity(applyIntent("", ApplyMethod.Apply), 0)?.activityInfo
+        return if (entry != null && entry.exported && entry.enabled) ThemesState.Open(updated) else ThemesState.Closed(updated)
+    }
+
+    fun handOff(context: Context, mtz: File, method: ApplyMethod): ThemeHandoff {
+        val saved = saveToDownloads(context, mtz)
+        val shown = displayPath(saved)
+        return when (val state = state(context)) {
+            ThemesState.Missing -> ThemeHandoff.NoThemesApp(shown)
+            is ThemesState.Closed -> ThemeHandoff.Blocked(shown, state.updated)
+            is ThemesState.Open -> {
+                val opened = runCatching { context.startActivity(applyIntent(saved.absolutePath, method)) }.isSuccess
+                if (opened) ThemeHandoff.Opened(shown) else ThemeHandoff.Blocked(shown, state.updated)
+            }
+        }
+    }
+
+    /** The Themes app's system page, where "Uninstall updates" brings the entry point back. */
+    fun detailsIntent(): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$PACKAGE"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun displayPath(file: File): String =
         file.absolutePath.removePrefix(Environment.getExternalStorageDirectory().absolutePath + "/")

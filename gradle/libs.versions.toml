@@ -8,6 +8,7 @@ lifecycle = "2.11.1"
 material = "1.13.0"
 apksig = "9.5.2"
 junit = "4.13.2"
+shizuku = "13.1.5"
 
 android-compileSdk = "37"
 android-compileSdkMinor = "2"
@@ -29,6 +30,8 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 # Only for its HCT color utilities (tonal palettes from a seed color).
 material = { module = "com.google.android.material:material", version.ref = "material" }
 apksig = { module = "com.android.tools.build:apksig", version.ref = "apksig" }
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

@@ -3,7 +3,9 @@ package dev.materialize.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.materialize.keep.ThemeKeeper
 import dev.materialize.launcher.HomeLauncher
+import dev.materialize.launcher.LauncherKind
 import dev.materialize.model.ConfigStore
 import dev.materialize.model.IconConfig
 import dev.materialize.pack.BuildProgress
@@ -11,8 +13,14 @@ import dev.materialize.pack.InstallResult
 import dev.materialize.pack.InstalledPack
 import dev.materialize.pack.PackBuilder
 import dev.materialize.pack.PackInstaller
+import dev.materialize.pack.ApplyMethod
 import dev.materialize.pack.ThemeHandoff
 import dev.materialize.pack.ThemesApp
+import dev.materialize.pack.ThemesState
+import dev.materialize.system.KeepAlive
+import dev.materialize.system.ShellCommands
+import dev.materialize.system.ShizukuBridge
+import dev.materialize.system.ShizukuState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +62,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _themeProgress = MutableStateFlow<Float?>(null)
     val themeProgress: StateFlow<Float?> = _themeProgress
 
+    private val _themes = MutableStateFlow(ThemesApp.state(application))
+    /** Whether the Themes app can take a theme (POCO and HyperOS launchers). */
+    val themes: StateFlow<ThemesState> = _themes
+
+    private val _batteryOk = MutableStateFlow(KeepAlive.ignoresBatteryOptimizations(application))
+    val batteryOk: StateFlow<Boolean> = _batteryOk
+
+    val keeperRunning: StateFlow<Boolean> = ThemeKeeper.running
+    val keeperLastBlocked: StateFlow<Long?> = ThemeKeeper.lastBlocked
+    val shizuku: StateFlow<ShizukuState> = ShizukuBridge.state
+
+    /** A Shizuku command is running. */
+    private val _shellBusy = MutableStateFlow(false)
+    val shellBusy: StateFlow<Boolean> = _shellBusy
+
     init {
+        ThemeKeeper.loadLastBlocked(application)
+        ShizukuBridge.watch(application)
+        // Back on after the app was killed, if the user left it on.
+        if (_launcher.value.kind == LauncherKind.Xiaomi) ThemeKeeper.restore(application)
         viewModelScope.launch {
             PackInstaller.results.collect { result ->
                 _pack.value = when (result) {
@@ -99,8 +126,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Builds the HyperOS theme and hands it to the Themes app (POCO and HyperOS launchers). */
-    fun sendToThemes(dark: Boolean) {
+    /**
+     * Builds the HyperOS theme and hands it to the Themes app (POCO and HyperOS launchers), then
+     * starts the keeper so the trial theme doesn't revert.
+     */
+    fun sendToThemes(dark: Boolean, method: ApplyMethod = ApplyMethod.Apply) {
         if (_themeProgress.value != null) return
         val app = getApplication<Application>()
         _themeProgress.value = 0f
@@ -109,11 +139,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val mtz = builder.buildTheme(_config.value, dark) { progress ->
                     if (progress is BuildProgress.Painting) _themeProgress.value = progress.done / progress.total.toFloat()
                 }
-                val handoff = withContext(Dispatchers.IO) { ThemesApp.handOff(app, mtz) }
+                val handoff = withContext(Dispatchers.IO) { ThemesApp.handOff(app, mtz, method) }
+                if (handoff is ThemeHandoff.Opened) ThemeKeeper.start(app)
+                _themes.value = ThemesApp.state(app)
                 _pack.value = PackState.Finished(
                     when (handoff) {
-                        is ThemeHandoff.Opened -> "Theme sent. Tap Apply in Themes."
-                        is ThemeHandoff.ImportByHand -> "Saved ${handoff.savedTo}. Import it in Themes."
+                        is ThemeHandoff.Opened -> "Theme sent. If Themes asks, tap Apply."
+                        is ThemeHandoff.Blocked -> if (handoff.themesUpdated) {
+                            "Themes refused the theme. Uninstall Themes updates, then send it again."
+                        } else {
+                            "Themes refused the theme. Saved ${handoff.savedTo}."
+                        }
+                        is ThemeHandoff.NoThemesApp -> "This phone has no Themes app. Saved ${handoff.savedTo}."
                     },
                 )
             } catch (e: CancellationException) {
@@ -126,6 +163,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setKeeper(on: Boolean) {
+        val app = getApplication<Application>()
+        if (on) ThemeKeeper.start(app) else ThemeKeeper.stop(app)
+    }
+
+    fun requestShizuku() = ShizukuBridge.requestPermission()
+
+    /** Through Shizuku: battery optimization, background running and Autostart, in one go. */
+    fun keepAliveWithShizuku() = shell(
+        ShellCommands.keepAlive(getApplication<Application>().packageName),
+        done = "Autostart and battery set up through Shizuku.",
+    )
+
+    /** Through Shizuku: rolls Themes back to its factory version, which reopens the entry point. */
+    fun uninstallThemesUpdates() = shell(
+        ShellCommands.uninstallThemesUpdates,
+        done = "Themes updates uninstalled. Send the theme again.",
+    )
+
+    private fun shell(commands: List<List<String>>, done: String) {
+        if (_shellBusy.value) return
+        _shellBusy.value = true
+        viewModelScope.launch {
+            val result = ShizukuBridge.runAll(commands)
+            val app = getApplication<Application>()
+            _themes.value = ThemesApp.state(app)
+            _batteryOk.value = KeepAlive.ignoresBatteryOptimizations(app)
+            _shellBusy.value = false
+            _pack.value = PackState.Finished(if (result.ok) done else "Shizuku: ${result.output.ifEmpty { "command failed" }}")
+        }
+    }
+
     fun awaitInstallPermission() {
         _pack.value = PackState.AwaitingInstallPermission
     }
@@ -133,7 +202,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onResume() {
         refreshInstalled()
         // The user may have switched launchers while away.
-        _launcher.value = HomeLauncher.current(getApplication())
+        val app = getApplication<Application>()
+        _launcher.value = HomeLauncher.current(app)
+        // Themes may have been updated (or rolled back), or battery settings changed, meanwhile.
+        _themes.value = ThemesApp.state(app)
+        _batteryOk.value = KeepAlive.ignoresBatteryOptimizations(app)
+        ShizukuBridge.refresh(app)
         if (_pack.value == PackState.AwaitingInstallPermission) {
             if (PackInstaller.canInstall(getApplication())) buildAndInstall() else dismiss()
         }

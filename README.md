@@ -43,20 +43,42 @@ what the launcher will get.
 | Launcher | How the icons get there |
 | --- | --- |
 | Lawnchair, Nova, Smart Launcher, Niagara, Kvaesitso, Microsoft, Action, ColorOS/OxygenOS, Nothing, Motorola, Sony… | Tap **Install pack**, then pick **Materialize Custom** (or **Materialize**, for icons that follow the wallpaper) in the launcher's icon pack setting |
-| POCO Launcher, HyperOS/MIUI launcher | These don't read icon pack apps. Tap **Send to Themes**: the app builds an icons-only theme (`Download/Materialize.mtz`) and opens the Themes app on it. Tap **Apply** |
+| POCO Launcher, HyperOS/MIUI launcher | These don't read icon pack apps. Tap **Send to Themes** and leave **Keep theme** on (see below) |
 | One UI Home | Tap **Install pack**, then in Good Lock's Theme Park: Icon → Create new → Icon pack → **Materialize Custom** |
 | Pixel Launcher | No icon pack support; use another launcher |
 
 After you change settings, tap **Update pack** (or **Send to Themes** again). If the launcher keeps
 the old icons, select the pack again.
 
-### The HyperOS theme
+### POCO Launcher and HyperOS
+
+These launchers only take icons from the Themes app, and outside China the Themes app has no
+import button: it installs store themes only. Materialize gets in the way
+[MTZ Tester](https://play.google.com/store/apps/details?id=com.arteneta.miuithemetester) does:
+
+1. **Send to Themes** paints an icons-only theme (`Download/Materialize.mtz`) and starts the Themes
+   app's `ApplyThemeForScreenshot` activity with its path and `ver2_step=ver2_step_apply`.
+   **Try the other way** sends MTZ Tester's other variant (a `VIEW` intent with
+   `RestorFromConfigurationChange=false`) for Themes versions that ignore the first.
+2. Themes treats a theme applied this way as a trial. When the trial is over it sends the ordered
+   broadcast `miui.intent.action.CHECK_TIME_UP`, and its own receiver switches back to the default
+   theme. **Keep theme** runs a foreground service (with a notification saying Materialize is
+   active) that receives that broadcast first, at the highest priority, and aborts it. The
+   service starts again after a reboot or an app update.
+3. HyperOS kills background apps aggressively, so the app links to the **Autostart** list and asks
+   to leave **battery optimization**.
+4. Store updates of Themes tend to close the entry point. The app checks for that (the activity is
+   missing or no longer exported) and points to **Uninstall updates** on the Themes app page,
+   which usually opens it again.
+
+Both the entry point and the broadcast are undocumented, so a Themes update can break either one.
+
+**Shizuku (optional).** With [Shizuku](https://shizuku.rikka.app/) running, Materialize does steps 3
+and 4 itself: `pm uninstall-system-updates com.android.thememanager`, and
+`cmd deviceidle whitelist +dev.materialize` plus the background and Autostart (`10008`) app ops.
 
 A `.mtz` is a zip with `description.xml` and `icons`, a nested zip of PNGs named
-`<package>.<activity>.png` plus a `<package>.png` fallback. `ThemesApp` saves it to Downloads and
-starts the Themes app's `ApplyThemeForScreenshot` activity with its path, the entry point theme
-tools use to apply local files. Xiaomi doesn't document it. If a HyperOS build removes it, the app
-opens Themes and the user imports the file from Downloads. Themes have no night variant, so the
+`<package>.<activity>.png` plus a `<package>.png` fallback. Themes have no night variant, so the
 theme uses the colors for the light/dark mode the phone is in when you send it.
 
 ## Building
@@ -72,6 +94,12 @@ Requirements: JDK 17+ and the Android SDK (compileSdk 37.2). `local.properties` 
 `android.enableResourceOptimizations=false` in `gradle.properties` is required. It keeps the
 template's resource paths readable (`res/drawable-nodpi-v4/gmail.png`), which is how the app
 finds the PNGs to replace. The build fails if the paths get shortened.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`. It runs the unit
+tests, then builds the debug APK and attaches it to the run (Artifacts → `Materialize-debug`),
+so a change can be tried on a phone without building it locally.
 
 ## Releases
 
@@ -112,7 +140,9 @@ app/                    the settings app + built-in "Materialize" pack
   catalog/              generated catalog of apps and shapes
   color/                tonal palettes (wallpaper or HCT seed) → icon color pairs per style
   render/               shared icon geometry + PNG renderer
+  keep/                 "Keep theme": the service that stops HyperOS reverting the theme
   launcher/             detects the home app, which decides the setup steps
+  system/               Shizuku bridge, HyperOS Autostart and battery settings
   pack/                 template assembly, binary manifest patch, signing, install, readback,
                         and the HyperOS theme (.mtz) for POCO Launcher
   ui/                   Compose screens; the app re-themes with the palette being edited
