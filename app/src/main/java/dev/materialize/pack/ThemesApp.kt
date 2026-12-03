@@ -106,7 +106,7 @@ object ThemesApp {
     private fun displayPath(file: File): String =
         file.absolutePath.removePrefix(Environment.getExternalStorageDirectory().absolutePath + "/")
 
-    /** Replaces any earlier copy, so the Themes app always reads the latest build. */
+    /** Replaces this app's earlier copies, so the Themes app always reads the latest build. */
     private fun saveToDownloads(context: Context, mtz: File): File {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // Before Android 10, apps with storage access (the Themes app) can read this folder.
@@ -115,10 +115,13 @@ object ThemesApp {
         }
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        // Also the "Materialize (1).mtz" copies MediaStore names when the plain name is taken
+        // (by a copy an earlier install left behind). Android 10+ only lets an app delete its
+        // own files, so other apps' downloads are safe.
         resolver.delete(
             collection,
-            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-            arrayOf(mtz.name, Environment.DIRECTORY_DOWNLOADS + "/"),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(mtz.nameWithoutExtension + "%." + mtz.extension, Environment.DIRECTORY_DOWNLOADS + "/"),
         )
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, mtz.name)

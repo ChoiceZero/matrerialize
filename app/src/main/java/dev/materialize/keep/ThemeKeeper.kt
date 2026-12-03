@@ -173,6 +173,11 @@ class ThemeKeeperService : Service() {
             Intent(this, ThemeKeeperService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val reapply = PendingIntent.getActivity(
+            this, 2,
+            Intent(this, ReapplyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val blocked = ThemeKeeper.lastBlocked.value
         val text = if (blocked == null) {
             "Materialize is active and keeps your icons from switching back to the default theme."
@@ -186,6 +191,7 @@ class ThemeKeeperService : Service() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
+            .addAction(0, "Reapply", reapply)
             .addAction(0, "Stop", stop)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
