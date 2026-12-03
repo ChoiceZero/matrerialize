@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -216,9 +217,14 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             item {
                 SectionTitle("Your pack")
                 PackStatus(installed, upToDate)
-                ApplySteps(launcher, themeProgress, savedThemeAt, sendToThemes) {
-                    withNotifications { viewModel.reapplyTheme() }
-                }
+                ApplySteps(
+                    launcher,
+                    themeProgress,
+                    savedThemeAt,
+                    onSendToThemes = sendToThemes,
+                    onReapply = { withNotifications { viewModel.reapplyTheme() } },
+                    onDownload = { viewModel.downloadTheme(systemDark) },
+                )
                 if (launcher.kind == LauncherKind.Xiaomi) {
                     HyperOsSection(
                         HyperOsStatus(themes, keeperOn, lastBlocked, batteryOk, shizuku, shellBusy),
@@ -417,6 +423,7 @@ private fun ApplySteps(
     savedThemeAt: Long?,
     onSendToThemes: (ApplyMethod) -> Unit,
     onReapply: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     val name = launcher.label ?: "your launcher"
     val pick = "Pick Materialize Custom for these settings, or Materialize for icons that follow " +
@@ -431,6 +438,8 @@ private fun ApplySteps(
                 "back to the default after a while.",
             "After you change settings, send it again. If the theme switched back, or you " +
                 "turned Keep theme off, tap Reapply to bring your last theme back.",
+            "Didn't apply? Try the other way, or tap Download .mtz to save the theme and open " +
+                "it yourself with Themes or MTZ Tester.",
         )
         LauncherKind.Samsung -> "Apply it in $name" to listOf(
             "One UI takes icon packs through Theme Park. Install Good Lock from the Galaxy Store, " +
@@ -523,13 +532,21 @@ private fun ApplySteps(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             )
-            // MTZ Tester's other way in, for Themes versions that ignore the default one.
-            TextButton(
-                onClick = { onSendToThemes(ApplyMethod.Legacy) },
-                enabled = themeProgress == null,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text("Didn't apply? Try the other way")
+            FlowRow(Modifier.padding(top = 4.dp)) {
+                // MTZ Tester's other way in, for Themes versions that ignore the default one.
+                TextButton(onClick = { onSendToThemes(ApplyMethod.Legacy) }, enabled = themeProgress == null) {
+                    Text("Try the other way")
+                }
+                // The theme as a file in Downloads, opened in the app the user picks to apply it.
+                TextButton(
+                    onClick = onDownload,
+                    enabled = themeProgress == null,
+                    contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Download .mtz")
+                }
             }
         }
     }

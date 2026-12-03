@@ -1,5 +1,6 @@
 package dev.materialize.pack
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import java.io.File
 
 /** What happened when a theme was handed to the HyperOS/MIUI Themes app. */
@@ -21,6 +23,11 @@ sealed interface ThemeHandoff {
     data class Blocked(val savedTo: String, val themesUpdated: Boolean) : ThemeHandoff
     /** There is no Themes app on this phone. */
     data class NoThemesApp(val savedTo: String) : ThemeHandoff
+    /**
+     * The theme was downloaded and opened as a file, in the app the user picks to apply it.
+     * [opened] is false when no app on the phone opens it; the file is still in Downloads.
+     */
+    data class Downloaded(val savedTo: String, val opened: Boolean) : ThemeHandoff
 }
 
 /**
@@ -86,7 +93,7 @@ object ThemesApp {
     }
 
     fun handOff(context: Context, mtz: File, method: ApplyMethod): ThemeHandoff {
-        val saved = saveToDownloads(context, mtz)
+        val saved = saveToDownloads(context, mtz).file
         val shown = displayPath(saved)
         return when (val state = state(context)) {
             ThemesState.Missing -> ThemeHandoff.NoThemesApp(shown)
@@ -98,6 +105,37 @@ object ThemesApp {
         }
     }
 
+    /**
+     * Saves [mtz] to Downloads, where the user can keep or share it, and opens that copy as a
+     * file. Android asks which app applies it: Themes where it imports files, MTZ Tester, or a
+     * file manager that hands `.mtz` files to Themes. It doesn't go through
+     * `ApplyThemeForScreenshot`, so it still works when a Themes update closed that.
+     */
+    fun download(context: Context, mtz: File): ThemeHandoff.Downloaded {
+        val saved = saveToDownloads(context, mtz)
+        val opened = try {
+            context.startActivity(openIntent(saved.uri))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+        return ThemeHandoff.Downloaded(displayPath(saved.file), opened)
+    }
+
+    /**
+     * Views the downloaded theme, readable by the app that opens it. `.mtz` has no registered
+     * MIME type, so any type is asked for and the opening app goes by the file itself. That also
+     * matches apps that can't apply themes, so it goes through a chooser: picking one there
+     * doesn't make it the default for every file.
+     */
+    fun openIntent(uri: Uri): Intent {
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return Intent.createChooser(view, "Apply ${MtzTheme.FILE_NAME} with")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
     /** The Themes app's system page, where "Uninstall updates" brings the entry point back. */
     fun detailsIntent(): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$PACKAGE"))
@@ -106,12 +144,16 @@ object ThemesApp {
     private fun displayPath(file: File): String =
         file.absolutePath.removePrefix(Environment.getExternalStorageDirectory().absolutePath + "/")
 
+    /** A theme copied to shared storage: its real path, and a URI other apps can be granted. */
+    private class SavedFile(val file: File, val uri: Uri)
+
     /** Replaces this app's earlier copies, so the Themes app always reads the latest build. */
-    private fun saveToDownloads(context: Context, mtz: File): File {
+    private fun saveToDownloads(context: Context, mtz: File): SavedFile {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // Before Android 10, apps with storage access (the Themes app) can read this folder.
             val dir = checkNotNull(context.getExternalFilesDir(null)) { "shared storage is unavailable" }
-            return mtz.copyTo(File(dir, mtz.name), overwrite = true)
+            val copy = mtz.copyTo(File(dir, mtz.name), overwrite = true)
+            return SavedFile(copy, FileProvider.getUriForFile(context, context.packageName + ".themes", copy))
         }
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -138,6 +180,6 @@ object ThemesApp {
         val path = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         }
-        return File(path ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), mtz.name).path)
+        return SavedFile(File(path ?: File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), mtz.name).path), uri)
     }
 }

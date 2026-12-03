@@ -64,4 +64,9 @@ fun ThemeHandoff.message(reapplied: Boolean): String = when (this) {
         "Themes refused the theme. Saved $savedTo."
     }
     is ThemeHandoff.NoThemesApp -> "This phone has no Themes app. Saved $savedTo."
+    is ThemeHandoff.Downloaded -> if (opened) {
+        "Saved $savedTo. Pick Themes or MTZ Tester to apply it."
+    } else {
+        "Saved $savedTo. No app on this phone opens it; try MTZ Tester."
+    }
 }

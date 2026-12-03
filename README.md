@@ -66,6 +66,9 @@ import button: it installs store themes only. Materialize gets in the way
    app's `ApplyThemeForScreenshot` activity with its path and `ver2_step=ver2_step_apply`.
    **Try the other way** sends MTZ Tester's other variant (a `VIEW` intent with
    `RestorFromConfigurationChange=false`) for Themes versions that ignore the first.
+   **Download .mtz** saves the theme to `Download/` and opens that file (a `VIEW` intent through
+   a chooser), so you apply it with Themes, MTZ Tester or a file manager. It skips the entry
+   point, so it still works when a Themes update closed it.
 2. Themes treats a theme applied this way as a trial. When the trial is over it sends the ordered
    broadcast `miui.intent.action.CHECK_TIME_UP`, and its own receiver switches back to the default
    theme. **Keep theme** runs a foreground service (with a notification saying Materialize is

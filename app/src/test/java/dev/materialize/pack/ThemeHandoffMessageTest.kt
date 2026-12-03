@@ -22,4 +22,16 @@ class ThemeHandoffMessageTest {
             ThemeHandoff.Blocked("Download/Materialize.mtz", themesUpdated = false).message(reapplied = false),
         )
     }
+
+    @Test
+    fun saysWhereTheDownloadedThemeIsAndHowToApplyIt() {
+        assertEquals(
+            "Saved Download/Materialize.mtz. Pick Themes or MTZ Tester to apply it.",
+            ThemeHandoff.Downloaded("Download/Materialize.mtz", opened = true).message(reapplied = false),
+        )
+        assertEquals(
+            "Saved Download/Materialize.mtz. No app on this phone opens it; try MTZ Tester.",
+            ThemeHandoff.Downloaded("Download/Materialize.mtz", opened = false).message(reapplied = false),
+        )
+    }
 }
