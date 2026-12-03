@@ -108,15 +108,20 @@ object ShellCommands {
         listOf(listOf("pm", "uninstall-system-updates", ThemesApp.PACKAGE))
 
     /**
-     * Lets [packageName] run in the background on HyperOS: off the battery optimization list,
-     * allowed to start on its own (HyperOS's Autostart switch is app op 10008), and allowed to
-     * run in the background.
+     * Lets [packageName] run in the background: off the battery optimization list and allowed to
+     * run in the background. Plain Android commands, so a failure is a real error.
      */
     fun keepAlive(packageName: String): List<List<String>> = listOf(
         listOf("cmd", "deviceidle", "whitelist", "+$packageName"),
         listOf("cmd", "appops", "set", packageName, "RUN_ANY_IN_BACKGROUND", "allow"),
-        listOf("cmd", "appops", "set", packageName, MIUI_AUTOSTART_OP, "allow"),
     )
+
+    /**
+     * HyperOS's Autostart switch, which is app op 10008. Other Androids reject the op, and HyperOS
+     * builds may too, so this one is best-effort.
+     */
+    fun autostart(packageName: String): List<String> =
+        listOf("cmd", "appops", "set", packageName, MIUI_AUTOSTART_OP, "allow")
 
     const val MIUI_AUTOSTART_OP = "10008"
 }

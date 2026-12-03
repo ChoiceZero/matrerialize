@@ -18,9 +18,12 @@ class ShellCommandsTest {
             listOf(
                 listOf("cmd", "deviceidle", "whitelist", "+dev.materialize"),
                 listOf("cmd", "appops", "set", "dev.materialize", "RUN_ANY_IN_BACKGROUND", "allow"),
-                listOf("cmd", "appops", "set", "dev.materialize", "10008", "allow"),
             ),
             ShellCommands.keepAlive("dev.materialize"),
+        )
+        assertEquals(
+            listOf("cmd", "appops", "set", "dev.materialize", "10008", "allow"),
+            ShellCommands.autostart("dev.materialize"),
         )
     }
 }

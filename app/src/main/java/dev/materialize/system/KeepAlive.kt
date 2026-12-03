@@ -23,7 +23,9 @@ object KeepAlive {
     /** HyperOS's Autostart list, or the app's own settings page where it is missing. */
     fun autostartIntent(context: Context): Intent {
         val autostart = Intent().setClassName(SECURITY_CENTER, AUTOSTART_ACTIVITY)
-        return if (autostart.resolveActivity(context.packageManager) != null) {
+        // PackageManager.resolveActivity, not Intent.resolveActivity: the latter returns an
+        // explicit component without checking that it exists.
+        return if (context.packageManager.resolveActivity(autostart, 0) != null) {
             autostart
         } else {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))

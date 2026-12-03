@@ -19,6 +19,7 @@ import dev.materialize.pack.ThemesApp
 import dev.materialize.pack.ThemesState
 import dev.materialize.system.KeepAlive
 import dev.materialize.system.ShellCommands
+import dev.materialize.system.ShellResult
 import dev.materialize.system.ShizukuBridge
 import dev.materialize.system.ShizukuState
 import kotlinx.coroutines.CancellationException
@@ -171,27 +172,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun requestShizuku() = ShizukuBridge.requestPermission()
 
     /** Through Shizuku: battery optimization, background running and Autostart, in one go. */
-    fun keepAliveWithShizuku() = shell(
-        ShellCommands.keepAlive(getApplication<Application>().packageName),
-        done = "Autostart and battery set up through Shizuku.",
-    )
+    fun keepAliveWithShizuku() {
+        val pkg = getApplication<Application>().packageName
+        shell {
+            val result = ShizukuBridge.runAll(ShellCommands.keepAlive(pkg))
+            when {
+                !result.ok -> failure(result)
+                ShizukuBridge.run(ShellCommands.autostart(pkg)).ok -> "Battery, background and Autostart set up through Shizuku."
+                else -> "Battery and background set up through Shizuku. Turn on Autostart by hand."
+            }
+        }
+    }
 
     /** Through Shizuku: rolls Themes back to its factory version, which reopens the entry point. */
-    fun uninstallThemesUpdates() = shell(
-        ShellCommands.uninstallThemesUpdates,
-        done = "Themes updates uninstalled. Send the theme again.",
-    )
+    fun uninstallThemesUpdates() = shell {
+        val result = ShizukuBridge.runAll(ShellCommands.uninstallThemesUpdates)
+        if (result.ok) "Themes updates uninstalled. Send the theme again." else failure(result)
+    }
 
-    private fun shell(commands: List<List<String>>, done: String) {
+    /** The first line of a failed command's output: shell errors come with long stack traces. */
+    private fun failure(result: ShellResult): String =
+        "Shizuku: " + (result.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "command failed")
+
+    private fun shell(work: suspend () -> String) {
         if (_shellBusy.value) return
         _shellBusy.value = true
         viewModelScope.launch {
-            val result = ShizukuBridge.runAll(commands)
+            val message = work()
             val app = getApplication<Application>()
             _themes.value = ThemesApp.state(app)
             _batteryOk.value = KeepAlive.ignoresBatteryOptimizations(app)
             _shellBusy.value = false
-            _pack.value = PackState.Finished(if (result.ok) done else "Shizuku: ${result.output.ifEmpty { "command failed" }}")
+            _pack.value = PackState.Finished(message)
         }
     }
 
