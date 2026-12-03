@@ -2,8 +2,9 @@
 
 # Materialize
 
-A Material You icon pack for POCO Launcher (and other launchers that read ADW/Nova-style icon
-packs). It comes with an app for choosing the icons' shape, colors, style and size.
+A Material You icon pack for Android launchers, including POCO Launcher and HyperOS, which only
+take icons from their Themes app. It comes with an app for choosing the icons' shape, colors,
+style and size.
 
 <img src="docs/screenshot.png" width="270" alt="The Materialize app: a home-screen preview of the themed icons">
 
@@ -37,11 +38,26 @@ what the launcher will get.
 ## Using it on the phone
 
 1. Install the app and open it. Pick a shape, colors, style and sizes; the preview updates live.
-2. Tap **Install pack** and accept the system prompts.
-3. In POCO Launcher: long-press the home screen → settings → **Icon pack** → **Materialize Custom**.
-   Choose **Materialize** instead if you want icons that change with your wallpaper.
-4. After you change settings, tap **Update pack**. If the launcher keeps the old icons, select the
-   pack again.
+2. Follow the steps under **Your pack**. The app finds your home app and shows the steps for it:
+
+| Launcher | How the icons get there |
+| --- | --- |
+| Lawnchair, Nova, Smart Launcher, Niagara, Kvaesitso, Microsoft, Action, ColorOS/OxygenOS, Nothing, Motorola, Sony… | Tap **Install pack**, then pick **Materialize Custom** (or **Materialize**, for icons that follow the wallpaper) in the launcher's icon pack setting |
+| POCO Launcher, HyperOS/MIUI launcher | These don't read icon pack apps. Tap **Send to Themes**: the app builds an icons-only theme (`Download/Materialize.mtz`) and opens the Themes app on it. Tap **Apply** |
+| One UI Home | Tap **Install pack**, then in Good Lock's Theme Park: Icon → Create new → Icon pack → **Materialize Custom** |
+| Pixel Launcher | No icon pack support; use another launcher |
+
+After you change settings, tap **Update pack** (or **Send to Themes** again). If the launcher keeps
+the old icons, select the pack again.
+
+### The HyperOS theme
+
+A `.mtz` is a zip with `description.xml` and `icons`, a nested zip of PNGs named
+`<package>.<activity>.png` plus a `<package>.png` fallback. `ThemesApp` saves it to Downloads and
+starts the Themes app's `ApplyThemeForScreenshot` activity with its path, the entry point theme
+tools use to apply local files. Xiaomi doesn't document it. If a HyperOS build removes it, the app
+opens Themes and the user imports the file from Downloads. Themes have no night variant, so the
+theme uses the colors for the light/dark mode the phone is in when you send it.
 
 ## Building
 
@@ -96,7 +112,9 @@ app/                    the settings app + built-in "Materialize" pack
   catalog/              generated catalog of apps and shapes
   color/                tonal palettes (wallpaper or HCT seed) → icon color pairs per style
   render/               shared icon geometry + PNG renderer
-  pack/                 template assembly, binary manifest patch, signing, install, readback
+  launcher/             detects the home app, which decides the setup steps
+  pack/                 template assembly, binary manifest patch, signing, install, readback,
+                        and the HyperOS theme (.mtz) for POCO Launcher
   ui/                   Compose screens; the app re-themes with the palette being edited
 pack-template/          the icon pack APK that gets repainted on the device
 icons/                  catalog.json + source glyphs (see icons/glyphs/SOURCES.md)

@@ -24,12 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -59,6 +61,8 @@ import kotlin.random.Random
 import dev.materialize.color.ColorResolver
 import dev.materialize.color.IconScheme
 import dev.materialize.color.Palettes
+import dev.materialize.launcher.HomeLauncher
+import dev.materialize.launcher.LauncherKind
 import dev.materialize.pack.InstalledPack
 import dev.materialize.pack.PackBuilder
 import dev.materialize.pack.PackInstaller
@@ -70,6 +74,8 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
     val config by viewModel.config.collectAsStateWithLifecycle()
     val pack by viewModel.pack.collectAsStateWithLifecycle()
     val installed by viewModel.installed.collectAsStateWithLifecycle()
+    val launcher by viewModel.launcher.collectAsStateWithLifecycle()
+    val themeProgress by viewModel.themeProgress.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var previewDark by remember(systemDark) { mutableStateOf(systemDark) }
@@ -107,7 +113,7 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        "Material You icons for POCO Launcher",
+                        "Material You icons for your launcher",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -138,7 +144,7 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             item {
                 SectionTitle("Your pack")
                 PackStatus(installed, upToDate)
-                ApplySteps()
+                ApplySteps(launcher, themeProgress) { viewModel.sendToThemes(systemDark) }
             }
         }
         // Keeps scrolled content from running under the status bar icons.
@@ -292,17 +298,44 @@ private fun PackStatus(installed: InstalledPack?, upToDate: Boolean) {
     }
 }
 
+/** Setup steps for the launcher the home button opens: each kind takes icons differently. */
 @Composable
-private fun ApplySteps() {
-    val steps = listOf(
-        "Long-press an empty spot on the home screen and open the launcher's settings.",
-        "Open Icon pack. On some versions it's under Home screen, then Icons.",
-        "Pick Materialize Custom for these settings, or Materialize for icons that follow " +
-            "your wallpaper on their own.",
-    )
+private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToThemes: () -> Unit) {
+    val name = launcher.label ?: "your launcher"
+    val pick = "Pick Materialize Custom for these settings, or Materialize for icons that follow " +
+        "your wallpaper on their own."
+    val (title, steps) = when (launcher.kind) {
+        LauncherKind.Xiaomi -> "Apply it in $name" to listOf(
+            "$name doesn't read icon pack apps, only themes. Tap Send to Themes to turn these " +
+                "settings into a theme with just icons.",
+            "In Themes, tap Apply. If Themes opens on its home page instead, import Materialize.mtz " +
+                "from Downloads.",
+            "After you change settings, send it again. Apps Materialize doesn't cover keep the " +
+                "current theme's icons.",
+        )
+        LauncherKind.Samsung -> "Apply it in $name" to listOf(
+            "One UI takes icon packs through Theme Park. Install Good Lock from the Galaxy Store, " +
+                "then add Theme Park from it.",
+            "In Theme Park, open Icon, tap Create new, then Icon pack.",
+            "$pick Then tap Apply.",
+        )
+        LauncherKind.Unsupported -> "$name doesn't take icon packs" to listOf(
+            "Switch to a launcher that does, such as Lawnchair, Nova or Smart Launcher. Set it " +
+                "as your home app in Settings.",
+            "Open its settings and find Icon pack (sometimes under Home screen or Appearance).",
+            pick,
+        )
+        LauncherKind.IconPack, LauncherKind.Unknown -> "Apply it in $name" to listOf(
+            "Long-press an empty spot on the home screen and open the launcher's settings. On " +
+                "ColorOS and OxygenOS, use Settings, then Wallpapers & style.",
+            "Open Icon pack. Depending on the launcher it's under Home screen, Icons, Icon style " +
+                "or Appearance.",
+            pick,
+        )
+    }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
         Text(
-            "Apply it in POCO Launcher",
+            title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
@@ -328,6 +361,22 @@ private fun ApplySteps() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp, top = 3.dp),
                 )
+            }
+        }
+        if (launcher.kind == LauncherKind.Xiaomi) {
+            FilledTonalButton(
+                onClick = onSendToThemes,
+                enabled = themeProgress == null,
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.padding(top = 16.dp).height(48.dp),
+            ) {
+                if (themeProgress != null) {
+                    CircularProgressIndicator(progress = { themeProgress }, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                }
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text("Send to Themes")
             }
         }
     }
