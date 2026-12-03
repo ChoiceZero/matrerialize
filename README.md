@@ -71,6 +71,11 @@ import button: it installs store themes only. Materialize gets in the way
    missing or no longer exported) and points to **Uninstall updates** on the Themes app page,
    which usually opens it again.
 
+**Reapply** (next to Send to Themes, and in the Keep theme notification) hands the last theme
+back to Themes without repainting it, the way that last worked, and turns Keep theme back on. Use
+it after the theme switched back, after turning Keep theme off, or just to reload it. The theme
+file stays in the app's storage (`files/theme/Materialize.mtz`) for this.
+
 Both the entry point and the broadcast are undocumented, so a Themes update can break either one.
 
 **Shizuku (optional).** With [Shizuku](https://shizuku.rikka.app/) running, Materialize does steps 3

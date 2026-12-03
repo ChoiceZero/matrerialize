@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -97,6 +99,7 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
     val batteryOk by viewModel.batteryOk.collectAsStateWithLifecycle()
     val shizuku by viewModel.shizuku.collectAsStateWithLifecycle()
     val shellBusy by viewModel.shellBusy.collectAsStateWithLifecycle()
+    val savedThemeAt by viewModel.savedThemeAt.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // The keeper's notification is how the user knows Materialize is active, so ask for the
@@ -209,7 +212,9 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             item {
                 SectionTitle("Your pack")
                 PackStatus(installed, upToDate)
-                ApplySteps(launcher, themeProgress, sendToThemes)
+                ApplySteps(launcher, themeProgress, savedThemeAt, sendToThemes) {
+                    withNotifications { viewModel.reapplyTheme() }
+                }
                 if (launcher.kind == LauncherKind.Xiaomi) {
                     HyperOsSection(
                         HyperOsStatus(themes, keeperOn, lastBlocked, batteryOk, shizuku, shellBusy),
@@ -380,7 +385,13 @@ private fun PackStatus(installed: InstalledPack?, upToDate: Boolean) {
 
 /** Setup steps for the launcher the home button opens: each kind takes icons differently. */
 @Composable
-private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToThemes: (ApplyMethod) -> Unit) {
+private fun ApplySteps(
+    launcher: HomeLauncher,
+    themeProgress: Float?,
+    savedThemeAt: Long?,
+    onSendToThemes: (ApplyMethod) -> Unit,
+    onReapply: () -> Unit,
+) {
     val name = launcher.label ?: "your launcher"
     val pick = "Pick Materialize Custom for these settings, or Materialize for icons that follow " +
         "your wallpaper on their own."
@@ -392,7 +403,8 @@ private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToTh
             "If Themes asks, tap Apply. Apps Materialize doesn't cover keep the current theme's icons.",
             "Leave Keep theme on (below). HyperOS treats the theme as a trial and would switch " +
                 "back to the default after a while.",
-            "After you change settings, send it again.",
+            "After you change settings, send it again. If the theme switched back, or you " +
+                "turned Keep theme off, tap Reapply to bring your last theme back.",
         )
         LauncherKind.Samsung -> "Apply it in $name" to listOf(
             "One UI takes icon packs through Theme Park. Install Good Lock from the Galaxy Store, " +
@@ -445,20 +457,46 @@ private fun ApplySteps(launcher: HomeLauncher, themeProgress: Float?, onSendToTh
             }
         }
         if (launcher.kind == LauncherKind.Xiaomi) {
-            FilledTonalButton(
-                onClick = { onSendToThemes(ApplyMethod.Apply) },
-                enabled = themeProgress == null,
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.padding(top = 16.dp).height(48.dp),
-            ) {
-                if (themeProgress != null) {
-                    CircularProgressIndicator(progress = { themeProgress }, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                } else {
-                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 16.dp)) {
+                FilledTonalButton(
+                    onClick = { onSendToThemes(ApplyMethod.Apply) },
+                    enabled = themeProgress == null,
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    if (themeProgress != null) {
+                        CircularProgressIndicator(progress = { themeProgress }, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    }
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Send to Themes")
                 }
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text("Send to Themes")
+                // Sends the last theme again, without repainting: after Themes switched back, after
+                // Keep theme was turned off, or just to reload it.
+                OutlinedButton(
+                    onClick = onReapply,
+                    enabled = themeProgress == null && savedThemeAt != null,
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Reapply")
+                }
             }
+            Text(
+                if (savedThemeAt == null) {
+                    "Reapply turns on once you've sent a theme."
+                } else {
+                    "Reapply sends the theme from " +
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(savedThemeAt)) +
+                        " again and turns Keep theme back on."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
             // MTZ Tester's other way in, for Themes versions that ignore the default one.
             TextButton(
                 onClick = { onSendToThemes(ApplyMethod.Legacy) },

@@ -76,8 +76,9 @@ class PackBuilder(private val context: Context) {
                 onProgress(BuildProgress.Painting(index + 1, Catalog.apps.size))
                 app.components.map { it to png }
             }
-            val dir = File(context.cacheDir, "theme").apply { mkdirs() }
-            File(dir, MtzTheme.FILE_NAME).also { file ->
+            // App storage, not the cache: SavedTheme reapplies this file later.
+            SavedTheme.file(context).also { file ->
+                file.parentFile?.mkdirs()
                 file.outputStream().use { MtzTheme.write(it, "Materialize", icons) }
             }
         }

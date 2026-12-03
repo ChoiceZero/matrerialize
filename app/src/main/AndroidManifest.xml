@@ -113,6 +113,15 @@
             android:name=".pack.InstallResultReceiver"
             android:exported="false" />
 
+        <!-- The "Reapply" notification action: sends the last theme to Themes again. -->
+        <activity
+            android:name=".keep.ReapplyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Keeps a theme sent to the HyperOS Themes app from reverting to the default. -->
         <service
             android:name=".keep.ThemeKeeperService"

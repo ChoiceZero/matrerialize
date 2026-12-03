@@ -14,6 +14,8 @@ import dev.materialize.pack.InstalledPack
 import dev.materialize.pack.PackBuilder
 import dev.materialize.pack.PackInstaller
 import dev.materialize.pack.ApplyMethod
+import dev.materialize.pack.SavedTheme
+import dev.materialize.pack.message
 import dev.materialize.pack.ThemeHandoff
 import dev.materialize.pack.ThemesApp
 import dev.materialize.pack.ThemesState
@@ -73,6 +75,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val keeperRunning: StateFlow<Boolean> = ThemeKeeper.running
     val keeperLastBlocked: StateFlow<Long?> = ThemeKeeper.lastBlocked
     val shizuku: StateFlow<ShizukuState> = ShizukuBridge.state
+
+    private val _savedThemeAt = MutableStateFlow(SavedTheme.sentAt(application))
+    /** When the theme that Reapply sends was last sent, or null if there is none yet. */
+    val savedThemeAt: StateFlow<Long?> = _savedThemeAt
 
     /** A Shizuku command is running. */
     private val _shellBusy = MutableStateFlow(false)
@@ -141,19 +147,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (progress is BuildProgress.Painting) _themeProgress.value = progress.done / progress.total.toFloat()
                 }
                 val handoff = withContext(Dispatchers.IO) { ThemesApp.handOff(app, mtz, method) }
-                if (handoff is ThemeHandoff.Opened) ThemeKeeper.start(app)
+                if (handoff is ThemeHandoff.Opened) {
+                    SavedTheme.remember(app, method)
+                    ThemeKeeper.start(app)
+                }
                 _themes.value = ThemesApp.state(app)
-                _pack.value = PackState.Finished(
-                    when (handoff) {
-                        is ThemeHandoff.Opened -> "Theme sent. If Themes asks, tap Apply."
-                        is ThemeHandoff.Blocked -> if (handoff.themesUpdated) {
-                            "Themes refused the theme. Uninstall Themes updates, then send it again."
-                        } else {
-                            "Themes refused the theme. Saved ${handoff.savedTo}."
-                        }
-                        is ThemeHandoff.NoThemesApp -> "This phone has no Themes app. Saved ${handoff.savedTo}."
-                    },
-                )
+                _savedThemeAt.value = SavedTheme.sentAt(app)
+                _pack.value = PackState.Finished(handoff.message(reapplied = false))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -161,6 +161,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _themeProgress.value = null
             }
+        }
+    }
+
+    /** Sends the last theme again without repainting it, and turns Keep theme back on. */
+    fun reapplyTheme() {
+        if (_themeProgress.value != null) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val handoff = try {
+                withContext(Dispatchers.IO) { SavedTheme.reapply(app) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _pack.value = PackState.Finished("Couldn't reapply the theme: ${e.message ?: e.javaClass.simpleName}")
+                return@launch
+            }
+            _themes.value = ThemesApp.state(app)
+            _savedThemeAt.value = SavedTheme.sentAt(app)
+            _pack.value = PackState.Finished(handoff?.message(reapplied = true) ?: "Send the theme to Themes first.")
         }
     }
 
@@ -219,6 +238,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Themes may have been updated (or rolled back), or battery settings changed, meanwhile.
         _themes.value = ThemesApp.state(app)
         _batteryOk.value = KeepAlive.ignoresBatteryOptimizations(app)
+        // The notification's Reapply may have sent the theme while the app was away.
+        _savedThemeAt.value = SavedTheme.sentAt(app)
         ShizukuBridge.refresh(app)
         if (_pack.value == PackState.AwaitingInstallPermission) {
             if (PackInstaller.canInstall(getApplication())) buildAndInstall() else dismiss()
