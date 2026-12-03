@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before Android 10 the downloaded theme sits in the app's external files folder; this lets the
+     app that opens it read it there. -->
+<paths>
+    <external-files-path name="themes" path="." />
+</paths>

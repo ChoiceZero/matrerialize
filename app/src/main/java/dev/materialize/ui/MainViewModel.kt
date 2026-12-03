@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 sealed interface PackState {
     data object Idle : PackState
@@ -143,7 +144,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Builds the HyperOS theme and hands it to the Themes app (POCO and HyperOS launchers), then
      * starts the keeper so the trial theme doesn't revert.
      */
-    fun sendToThemes(dark: Boolean, method: ApplyMethod = ApplyMethod.Apply) {
+    fun sendToThemes(dark: Boolean, method: ApplyMethod = ApplyMethod.Apply) = paintTheme(dark) { app, mtz ->
+        val handoff = ThemesApp.handOff(app, mtz, method)
+        if (handoff is ThemeHandoff.Opened) {
+            SavedTheme.remember(app, method)
+            ThemeKeeper.start(app)
+        }
+        handoff
+    }
+
+    /**
+     * Builds the HyperOS theme, saves it to Downloads and opens that file, so the user applies it
+     * with the app they pick. Works without the Themes entry point [sendToThemes] needs.
+     */
+    fun downloadTheme(dark: Boolean) = paintTheme(dark) { app, mtz -> ThemesApp.download(app, mtz) }
+
+    private fun paintTheme(dark: Boolean, deliver: (Application, File) -> ThemeHandoff) {
         if (_themeProgress.value != null) return
         val app = getApplication<Application>()
         _themeProgress.value = 0f
@@ -152,11 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val mtz = builder.buildTheme(_config.value, dark) { progress ->
                     if (progress is BuildProgress.Painting) _themeProgress.value = progress.done / progress.total.toFloat()
                 }
-                val handoff = withContext(Dispatchers.IO) { ThemesApp.handOff(app, mtz, method) }
-                if (handoff is ThemeHandoff.Opened) {
-                    SavedTheme.remember(app, method)
-                    ThemeKeeper.start(app)
-                }
+                val handoff = withContext(Dispatchers.IO) { deliver(app, mtz) }
                 _themes.value = ThemesApp.state(app)
                 _savedThemeAt.value = SavedTheme.sentAt(app)
                 _pack.value = PackState.Finished(handoff.message(reapplied = false))
