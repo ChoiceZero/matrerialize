@@ -47,6 +47,12 @@ what the launcher will get.
 | One UI Home | Tap **Install pack**, then in Good Lock's Theme Park: Icon → Create new → Icon pack → **Materialize Custom** |
 | Pixel Launcher | No icon pack support; use another launcher |
 
+**Apply to a launcher** lists the third-party launchers Materialize knows, installed ones first and
+the rest grayed out. Tap one to switch it to Materialize Custom (or Materialize, before the custom
+pack is installed). Nova, Smart, Niagara, Action, Square Home, Apex, ADW and Lawnchair 2 take the
+pack directly, usually after asking to confirm. Lawnchair, Kvaesitso, Microsoft and Hyperion have
+no way for an app to set it, so their settings open for you to pick it under Icon pack.
+
 After you change settings, tap **Update pack** (or **Send to Themes** again). If the launcher keeps
 the old icons, select the pack again.
 
