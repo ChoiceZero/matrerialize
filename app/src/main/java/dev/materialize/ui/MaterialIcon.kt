@@ -29,10 +29,18 @@ data class IconLook(
     val scheme: IconScheme,
     val shapeScale: Float,
     val glyphScale: Float,
+    /** Set when the shape mix is on: each app then wears its own shape, see [forApp]. */
+    val mixSeed: Int? = null,
 ) {
+    /** This look as [appId] wears it. */
+    fun forApp(appId: String): IconLook =
+        if (mixSeed == null) this else copy(shape = Shapes.forApp(Shapes.MIX, mixSeed, appId), mixSeed = null)
+
     companion object {
-        fun of(config: IconConfig, scheme: IconScheme) =
-            IconLook(Shapes.find(config.shapeId), scheme, config.shapeScale, config.glyphScale)
+        fun of(config: IconConfig, scheme: IconScheme) = IconLook(
+            Shapes.find(config.shapeId), scheme, config.shapeScale, config.glyphScale,
+            mixSeed = config.mixSeed.takeIf { config.shapeId == Shapes.MIX },
+        )
     }
 }
 

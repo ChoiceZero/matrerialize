@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.materialize.catalog.Catalog
+import dev.materialize.catalog.Shapes
+import kotlin.random.Random
 import dev.materialize.color.ColorResolver
 import dev.materialize.color.IconScheme
 import dev.materialize.color.Palettes
@@ -117,7 +119,7 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
             }
             item {
                 SectionTitle("Shape")
-                ShapePicker(look, previewDark, config.shapeId) { id -> viewModel.update { it.copy(shapeId = id) } }
+                ShapePicker(look, previewDark, config.shapeId) { id -> viewModel.update { it.copy(shapeId = id, mixSeed = if (id == Shapes.MIX) Random.nextInt() else it.mixSeed) } }
             }
             item {
                 SectionTitle("Colors")
@@ -210,7 +212,7 @@ private fun BuildBar(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 DockIds.forEach { id ->
                     val app = Catalog.apps.first { it.id == id }
-                    MaterialIcon(app.glyph, look, dark, Modifier.size(38.dp))
+                    MaterialIcon(app.glyph, look.forApp(app.id), dark, Modifier.size(38.dp))
                 }
             }
             val busy = pack is PackState.Painting || pack == PackState.Signing || pack == PackState.Installing

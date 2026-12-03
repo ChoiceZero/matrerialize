@@ -33,7 +33,6 @@ class PackBuilder(private val context: Context) {
             }
 
             val scheme = ColorResolver.scheme(ColorResolver.palettes(context, config), config.style)
-            val shape = Shapes.find(config.shapeId)
             val apps = Catalog.apps.associateBy { it.id }
             val slots = PackAssembler.iconSlots(template)
             val painted = HashMap<Pair<String, Boolean>, ByteArray>()
@@ -49,6 +48,7 @@ class PackBuilder(private val context: Context) {
                 val app = checkNotNull(apps[slot.iconId]) { "template has an unknown icon: ${slot.iconId}" }
                 val dark = slot.night && config.followDarkMode
                 painted.getOrPut(app.id to dark) {
+                    val shape = Shapes.forApp(config.shapeId, config.mixSeed, app.id)
                     renderer.renderPng(app, shape, scheme.pick(dark), config.shapeScale, config.glyphScale)
                 }.also { onProgress(BuildProgress.Painting(++done, slots.size)) }
             }
