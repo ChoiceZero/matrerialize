@@ -9,14 +9,20 @@ import java.util.zip.ZipOutputStream
  * Writes an icons-only HyperOS/MIUI theme (`.mtz`). POCO Launcher and the HyperOS launcher don't
  * read icon pack apps; they only take icons from the Themes app, which applies these files.
  *
- * Layout: a zip with `description.xml` and `icons`, itself a zip of PNGs. Each icon is stored
- * under `<package>.<activity>.png`, so apps that share a package (Phone and Contacts in
- * `com.android.contacts`) get their own icon, and under `<package>.png` as the fallback the
- * launcher uses when no activity name matches. The first component listed for a package wins
- * the fallback.
+ * Layout: a zip with `description.xml` and `icons`, itself a zip of PNGs under [ICON_DIR]; HyperOS
+ * ignores PNGs anywhere else. Each icon is stored under its activity's class name, so apps that
+ * share a package (Phone and Contacts in `com.android.contacts`) get their own icon, and under
+ * `<package>.png` as the fallback the launcher uses when no activity name matches. The first
+ * component listed for a package wins the fallback.
+ *
+ * The format follows themes that apply on HyperOS (IconPack-to-MTZ, tested on a POCO F8 Ultra).
  */
 object MtzTheme {
     const val FILE_NAME = "Materialize.mtz"
+    const val ICON_DIR = "res/drawable-xxhdpi/"
+
+    /** The theme engine generation the theme is written for; HyperOS applies 15. */
+    const val UI_VERSION = 15
 
     /** [icons] pairs a launcher component (`package/fully.qualified.Activity`) with its PNG. */
     fun write(out: OutputStream, title: String, icons: List<Pair<String, ByteArray>>) {
@@ -34,7 +40,7 @@ object MtzTheme {
     fun entryNames(component: String): List<String> {
         val pkg = component.substringBefore('/')
         val activity = component.substringAfter('/').let { if (it.startsWith('.')) pkg + it else it }
-        return listOf("$pkg.$activity.png", "$pkg.png")
+        return listOf("$ICON_DIR$activity.png", "$ICON_DIR$pkg.png")
     }
 
     private fun iconsZip(icons: List<Pair<String, ByteArray>>): ByteArray {
@@ -57,17 +63,14 @@ object MtzTheme {
         val name = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         return """
             <?xml version="1.0" encoding="utf-8"?>
-            <theme>
-                <title>$name</title>
+            <MIUI-Theme>
+                <version>1.0</version>
+                <uiVersion>$UI_VERSION</uiVersion>
                 <author>Materialize</author>
                 <designer>Materialize</designer>
-                <version>1</version>
-                <platform>2</platform>
+                <title>$name</title>
                 <description>Icons only, built by the Materialize app</description>
-                <defaults>0</defaults>
-                <hasWallpaper>false</hasWallpaper>
-                <hasLockWallpaper>false</hasLockWallpaper>
-            </theme>
+            </MIUI-Theme>
         """.trimIndent()
     }
 }

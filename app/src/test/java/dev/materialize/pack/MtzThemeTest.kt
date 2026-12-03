@@ -26,9 +26,14 @@ class MtzThemeTest {
         val mtz = theme(listOf("com.android.chrome/com.google.android.apps.chrome.Main" to byteArrayOf(1)))
         assertEquals(setOf("description.xml", "icons"), mtz.keys)
         val description = String(mtz.getValue("description.xml"))
+        assertTrue(description, description.contains("<MIUI-Theme>"))
+        assertTrue(description, description.contains("<uiVersion>15</uiVersion>"))
         assertTrue(description, description.contains("<title>Materialize &amp; co</title>"))
         assertEquals(
-            setOf("com.android.chrome.com.google.android.apps.chrome.Main.png", "com.android.chrome.png"),
+            setOf(
+                "res/drawable-xxhdpi/com.google.android.apps.chrome.Main.png",
+                "res/drawable-xxhdpi/com.android.chrome.png",
+            ),
             entries(mtz.getValue("icons")).keys,
         )
     }
@@ -45,9 +50,9 @@ class MtzThemeTest {
                 ),
             ).getValue("icons"),
         )
-        assertArrayEquals(phone, icons.getValue("com.android.contacts.com.android.contacts.activities.TwelveKeyDialer.png"))
-        assertArrayEquals(contacts, icons.getValue("com.android.contacts.com.android.contacts.activities.PeopleActivity.png"))
-        assertArrayEquals(phone, icons.getValue("com.android.contacts.png"))
+        assertArrayEquals(phone, icons.getValue("res/drawable-xxhdpi/com.android.contacts.activities.TwelveKeyDialer.png"))
+        assertArrayEquals(contacts, icons.getValue("res/drawable-xxhdpi/com.android.contacts.activities.PeopleActivity.png"))
+        assertArrayEquals(phone, icons.getValue("res/drawable-xxhdpi/com.android.contacts.png"))
     }
 
     @Test
@@ -59,7 +64,7 @@ class MtzThemeTest {
                 val name = MtzTheme.entryNames(component).first()
                 assertEquals(app.id, String(icons.getValue(name)))
             }
-            for (pkg in app.packageNames) assertTrue(pkg, "$pkg.png" in icons)
+            for (pkg in app.packageNames) assertTrue(pkg, "${MtzTheme.ICON_DIR}$pkg.png" in icons)
         }
     }
 }
