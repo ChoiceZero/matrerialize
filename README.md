@@ -38,6 +38,8 @@ what the launcher will get.
 ## Using it on the phone
 
 1. Install the app and open it. Pick a shape, colors, style and sizes; the preview updates live.
+   The **Icons** tab shows every icon in the pack in that look, with a search bar to find an app
+   by name or package.
 2. Follow the steps under **Your pack**. The app finds your home app and shows the steps for it:
 
 | Launcher | How the icons get there |

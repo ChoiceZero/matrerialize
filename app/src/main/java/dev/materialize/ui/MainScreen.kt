@@ -7,7 +7,11 @@ import android.content.Intent
 import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,7 +26,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -30,9 +33,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
@@ -45,6 +52,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -57,11 +66,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -168,13 +179,32 @@ fun MainScreen(viewModel: MainViewModel, palettes: Palettes, systemDark: Boolean
         viewModel.dismiss()
     }
 
+    var tab by rememberSaveable { mutableStateOf(Tab.Customize) }
+    // Hoisted so the editor keeps its scroll position while the Icons tab is open.
+    val customizeList = rememberLazyListState()
+    BackHandler(enabled = tab != Tab.Customize) { tab = Tab.Customize }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { BuildBar(look, previewDark, pack, installed, upToDate, viewModel::buildAndInstall) },
+        bottomBar = {
+            Column {
+                AnimatedVisibility(
+                    tab == Tab.Customize,
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                ) {
+                    BuildBar(look, previewDark, pack, installed, upToDate, viewModel::buildAndInstall)
+                }
+                AppNavigationBar(tab) { tab = it }
+            }
+        },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Box {
-        LazyColumn(
+        if (tab == Tab.Collection) {
+            IconsScreen(look, previewDark, padding)
+        } else LazyColumn(
+            state = customizeList,
             contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 24.dp),
             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
         ) {
@@ -318,6 +348,26 @@ private fun schemeList(scheme: IconScheme): List<Int> {
     return List(json.length()) { json.getInt(it) }
 }
 
+/** The app's two places: the editor and the full icon collection. */
+private enum class Tab(val label: String, val selectedIcon: ImageVector, val icon: ImageVector) {
+    Customize("Customize", Icons.Rounded.Palette, Icons.Outlined.Palette),
+    Collection("Icons", Icons.Rounded.GridView, Icons.Outlined.GridView),
+}
+
+@Composable
+private fun AppNavigationBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    NavigationBar {
+        Tab.entries.forEach { tab ->
+            NavigationBarItem(
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                icon = { Icon(if (tab == selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                label = { Text(tab.label) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun BuildBar(
     look: IconLook,
@@ -330,7 +380,7 @@ private fun BuildBar(
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 DockIds.forEach { id ->
