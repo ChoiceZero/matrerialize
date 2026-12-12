@@ -24,6 +24,14 @@ android {
 
     val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
     signingConfigs {
+        // A debug key kept in the repo, so debug APKs built anywhere (CI included) install over
+        // each other. Not secret: it only signs debug builds.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (keystorePath != null) {
             create("release") {
                 storeFile = file(keystorePath)
