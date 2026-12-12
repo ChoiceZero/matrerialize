@@ -119,6 +119,10 @@ finds the PNGs to replace. The build fails if the paths get shortened.
 tests, then builds the debug APK and attaches it to the run (Artifacts → `Materialize-debug`),
 so a change can be tried on a phone without building it locally.
 
+Debug APKs are signed with `app/debug.keystore` (password `android`), kept in the repo, so each one
+installs over the last, whether CI or your machine built it. A debug APK can't update a release
+install, or the other way round: they're signed with different keys.
+
 ## Releases
 
 Both workflows run by hand from the Actions tab. Each builds the release APK and publishes it as a
